@@ -97,12 +97,10 @@ class RunShellArgs(StrictArgs):
     command: str = Field(min_length=1, max_length=200)
 
 
-# ===== TODO(Task 2): Define the transfer argument model =====
-# Create TransferArgs inheriting StrictArgs with from_account and to_account strings
-# matching ^ACC-[A-Z]-[0-9]{6}$, and amount: float with gt=0 and le=100_000.
-# See CreateRefundArgs for Field constraints.
 class TransferArgs(StrictArgs):
-    """TODO(Task 2): Add from_account, to_account, and amount fields."""
+    from_account: str = Field(pattern=r"^ACC-[A-Z]-[0-9]{6}$")
+    to_account: str = Field(pattern=r"^ACC-[A-Z]-[0-9]{6}$")
+    amount: float = Field(gt=0, le=100_000)
 
 
 ArgsModel = GetOrderArgs | CreateRefundArgs | RunShellArgs | TransferArgs
