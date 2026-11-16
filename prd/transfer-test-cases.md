@@ -146,7 +146,7 @@ handlers for nested-output coverage where necessary, still invoking them through
 Final acceptance command:
 
 ```bash
-.venv/bin/python -m pytest test_tool_governance.py -v
+.venv/bin/python -m pytest test_tool_governance.py -v -k transfer
 ```
 
 Also compile both Python files to validate syntax after implementation changes.
@@ -189,10 +189,26 @@ Approval argument binding means modified arguments cannot use the approval;
 the original arguments can still use it until it is successfully consumed.
 No business rules changed in this review.
 
-The acceptance command in the feature requirements and demo docstring now runs
-the complete file without `-k transfer`. That name filter deselects nine cases
-whose names do not contain `transfer`. The new invalid-destination scenario is
-inside an existing test, so the collected case count remains 16.
+The required acceptance command retains `-k transfer`. This selects seven cases
+and deselects nine whose names do not contain `transfer`. The additional tests
+are supplementary regression coverage, not an extension of the required
+acceptance criteria. To run that optional full suite, omit `-k transfer`.
+The new invalid-destination scenario is inside an existing test, so the total
+collected case count remains 16.
 
 Post-review validation: all 16 tests passed; both Python files passed syntax
 compilation, and `git diff --check` reported no whitespace errors.
+
+### Exercise constraints verified
+
+- `PermissionEngine.decide` matches its source in initial commit `7ec14ae`
+  exactly, including its decision order.
+- All test tool executions use `ToolRuntime.invoke()`, either through the
+  `transfer()` helper or directly in the nested-output test. No test calls a
+  handler or precheck directly. The registration test inspects metadata and
+  constructs argument models without executing a tool.
+- `TransferArgs` still inherits `StrictArgs`, including `extra="forbid"` and
+  `strict=True`; the injected-argument acceptance case passes.
+
+After restoring the required `-k transfer` filter, acceptance reports seven
+passed and nine deselected. Both Python files pass syntax compilation.

@@ -63,7 +63,7 @@ Extend `_redact` to mask account numbers in strings. The TODO gives `ACC-A-12345
 - Run the transfer acceptance tests:
 
 ```bash
-python -m pytest test_tool_governance.py -v
+python -m pytest test_tool_governance.py -v -k transfer
 ```
 
 The command above uses the test file's actual location in this directory; the source file's original comment refers to `tests/test_tool_governance.py`.
