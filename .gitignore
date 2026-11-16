@@ -1,9 +1,12 @@
 # Operating system
 .DS_Store
 
-# Python environments and generated files
-__pycache__/
+# Python virtual environment
 .venv/
+
+# Python bytecode and test cache
+__pycache__/
+*.py[cod]
 .pytest_cache/
 
 # Local secrets and configuration

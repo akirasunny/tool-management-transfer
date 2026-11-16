@@ -309,9 +309,9 @@ def _redact(value: Any) -> Any:
         return [_redact(item) for item in value]
     if isinstance(value, str):
         value = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", "***@***", value)
-        # ===== TODO(Task 6): Add account redaction =====
-        # Turn ACC-A-123456 into ACC-A-****3456, retaining the prefix and last 4 digits.
-        # The replacement passed to re.sub may be a string or a function.
+        # ===== IMPLEMENTED(Task 6): Add account redaction =====
+        # Preserve the prefix and last four digits, using the exercise's four-star mask.
+        value = re.sub(r"\b(ACC-[A-Z]-)[0-9]{2}([0-9]{4})\b", r"\1****\2", value)
         return value
     return value
 

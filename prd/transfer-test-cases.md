@@ -1,7 +1,8 @@
 # Transfer Test Cases
 
-This document tracks verification for the transfer feature. Update each step's
-results as implementation progresses. Planned cases below have not yet been run.
+This document tracks verification for the transfer feature. All six implementation
+steps are complete, and the final suite passes all 16 tests. Earlier results below
+describe verification at each step; any coverage limits are stated explicitly.
 
 ## Step 3: Business precheck (passed)
 
@@ -128,7 +129,7 @@ matrix has not been rerun in full with permanent registration; its existing
 acceptance-test subset passed. Earlier temporary-registration results above are
 retained as historical verification records.
 
-## Step 6: Account redaction and final acceptance (planned)
+## Step 6: Account redaction and final acceptance (passed)
 
 Inspect results returned by the runtime, after its redaction stage. Use temporary
 handlers for nested-output coverage where necessary, still invoking them through
@@ -149,3 +150,17 @@ Final acceptance command:
 ```
 
 Also compile both Python files to validate syntax after implementation changes.
+
+### Final results
+
+All 16 tests passed, including the original five acceptance tests. The runtime
+redaction test covers nested dictionaries, lists and tuples, multiple accounts
+in surrounding text, existing email and sensitive-field masking, already-masked
+values, and an unrelated longer identifier. Redaction preserves the handler's
+original output and stored account data. The successful-transfer acceptance test
+checks masked source/destination fields together with transaction values and
+updated balances.
+
+Both Python files passed syntax compilation. The offline demo also completed
+with its original six results, one refund execution, zero shell executions, and
+eight audit records. All six task markers now read `IMPLEMENTED(Task N)`.

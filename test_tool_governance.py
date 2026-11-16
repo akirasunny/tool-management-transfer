@@ -1,8 +1,16 @@
-"""Chapter 2 acceptance tests: five transfer tool execution paths.
+"""Chapter 2 transfer tests: original acceptance cases and step-specific coverage.
 
-All calls pass through ToolRuntime.invoke; tests observe PermissionEngine.decide
-without changing its priority order. Unfinished tasks produce diagnostic failures:
-missing ACCOUNTS fails accounts(), and an unregistered tool returns TOOL_NOT_FOUND.
+Coverage by implementation step:
+    Step 1: Shared account fixtures and balance assertions throughout the suite.
+    Step 2: Argument validation and discovery schema.
+    Step 3: Business prechecks, including the same-account extension.
+    Step 4: Balance updates, destination validation, and timeout behavior.
+    Step 5: Registration, permissions, approval binding, and audit integration.
+    Step 6: Account masking and nested-output redaction regressions.
+
+All tool executions pass through ToolRuntime.invoke; tests observe
+PermissionEngine.decide without changing its priority order. Registration tests
+also inspect metadata directly. Some acceptance cases cover multiple steps.
 """
 
 from __future__ import annotations
@@ -77,7 +85,7 @@ async def transfer(
 
 @pytest.fixture(autouse=True)
 def isolated_accounts() -> Iterator[None]:
-    """Restore the mutable module-level ACCOUNTS state after each test."""
+    """Step 1 support: restore the mutable ACCOUNTS state after each test."""
 
     store = getattr(demo, "ACCOUNTS", None)
     snapshot = dict(store) if isinstance(store, dict) else None
@@ -90,7 +98,7 @@ def isolated_accounts() -> Iterator[None]:
 
 @async_test
 async def test_transfer_rejects_injected_arguments_and_invalid_amount() -> None:
-    """Validate extra fields, account formats, and amount constraints."""
+    """Step 2: validate extra fields, account formats, and amount constraints."""
 
     runtime, _approvals, _audit = demo.build_runtime()
     valid = {"from_account": FROM_ACCOUNT, "to_account": TO_ACCOUNT, "amount": 100.0}
@@ -113,7 +121,7 @@ async def test_transfer_rejects_injected_arguments_and_invalid_amount() -> None:
 
 @async_test
 async def test_transfer_precheck_blocks_over_limit_and_insufficient_balance() -> None:
-    """Reject the teaching amount range and insufficient balance before the handler."""
+    """Step 3: reject the teaching amount range and insufficient balance."""
 
     runtime, approvals, _audit = demo.build_runtime()
 
@@ -137,7 +145,7 @@ async def test_transfer_precheck_blocks_over_limit_and_insufficient_balance() ->
 
 @async_test
 async def test_transfer_is_denied_without_permission_or_whitelist_and_in_plan_mode() -> None:
-    """Approval cannot bypass RBAC, the whitelist, or plan mode."""
+    """Step 5: approval cannot bypass RBAC, the whitelist, or plan mode."""
 
     runtime, approvals, _audit = demo.build_runtime()
     arguments = {"from_account": FROM_ACCOUNT, "to_account": TO_ACCOUNT, "amount": 1_000.0}
@@ -177,7 +185,7 @@ async def test_transfer_is_denied_without_permission_or_whitelist_and_in_plan_mo
 
 @async_test
 async def test_transfer_requires_approval_bound_to_arguments_and_masks_accounts() -> None:
-    """Test approval, successful execution, redaction, and auditing."""
+    """Steps 4-6: verify execution, approval binding, redaction, and auditing."""
 
     runtime, approvals, audit = demo.build_runtime()
     arguments = {"from_account": FROM_ACCOUNT, "to_account": TO_ACCOUNT, "amount": 1_200.0}
@@ -220,7 +228,7 @@ async def test_transfer_requires_approval_bound_to_arguments_and_masks_accounts(
 
 @async_test
 async def test_transfer_timeout_is_reported_as_unknown_and_leaves_balances_untouched() -> None:
-    """A non-idempotent write timeout is TIMEOUT_UNKNOWN and precedes debiting."""
+    """Steps 4-5: a non-idempotent write timeout precedes debiting and is audited."""
 
     runtime, approvals, audit = demo.build_runtime()
     # Amounts above 80000 pass the teaching range and trigger sleep after checks and approval.
@@ -241,7 +249,7 @@ async def test_transfer_timeout_is_reported_as_unknown_and_leaves_balances_untou
 
 
 def handler_runtime() -> tuple[demo.ToolRuntime, demo.ApprovalStore]:
-    """Use the permanent tool registration for handler verification."""
+    """Steps 4-5 support: use permanent registration for handler verification."""
     runtime, approvals, _ = demo.build_runtime()
     return runtime, approvals
 
@@ -249,7 +257,7 @@ def handler_runtime() -> tuple[demo.ToolRuntime, demo.ApprovalStore]:
 @pytest.mark.parametrize("amount", [100.0, 60_000.0, 90_000.0])
 @async_test
 async def test_same_account_precheck(amount: float) -> None:
-    """Reject self-transfers before approval, the blocked range, or timeout."""
+    """Step 3 extension: reject self-transfers before approval, range, or timeout."""
     runtime, _ = handler_runtime()
     before = dict(accounts())
     result = await transfer(runtime, "call_same", {
@@ -262,6 +270,10 @@ async def test_same_account_precheck(amount: float) -> None:
 
 @async_test
 async def test_handler_success_before_redaction() -> None:
+    """Step 4: verify balance updates and transaction fields independently of masking.
+
+    The runtime still applies Step 6 redaction; this test does not assert its format.
+    """
     runtime, approvals = handler_runtime()
     arguments = {"from_account": FROM_ACCOUNT, "to_account": TO_ACCOUNT, "amount": 1_200.0}
     approve(approvals, arguments)
@@ -280,6 +292,7 @@ async def test_handler_success_before_redaction() -> None:
 @pytest.mark.parametrize("destination", ["ACC-A-999999", "ACC-B-111111"])
 @async_test
 async def test_handler_missing_destination(destination: str) -> None:
+    """Step 4: reject absent or other-tenant destinations without balance changes."""
     runtime, approvals = handler_runtime()
     arguments = {"from_account": FROM_ACCOUNT, "to_account": destination, "amount": 100.0}
     approve(approvals, arguments)
@@ -293,7 +306,7 @@ async def test_handler_missing_destination(destination: str) -> None:
 @pytest.mark.parametrize("destination", [TO_ACCOUNT, "ACC-A-999999"])
 @async_test
 async def test_handler_timeout_before_mutation(destination: str) -> None:
-    """Timeout precedes both destination validation and balance mutation."""
+    """Step 4: timeout precedes destination validation and balance mutation."""
     runtime, approvals = handler_runtime()
     arguments = {"from_account": FROM_ACCOUNT, "to_account": destination, "amount": 90_000.0}
     approve(approvals, arguments)
@@ -307,6 +320,7 @@ async def test_handler_timeout_before_mutation(destination: str) -> None:
 
 
 def test_transfer_discovery_and_registration() -> None:
+    """Step 5: verify visibility, schema, policy, wiring, and canonical targets."""
     runtime, _, _ = demo.build_runtime()
     visible = {tool['function']['name']: tool for tool in runtime.model_tools(transfer_context())}
     assert visible[TRANSFER]['function']['parameters'] == demo.TransferArgs.model_json_schema()
@@ -328,6 +342,10 @@ def test_transfer_discovery_and_registration() -> None:
 
 @async_test
 async def test_transfer_approval_lifecycle_without_redaction() -> None:
+    """Step 5: verify argument binding, one-time approval, and audit ordering.
+
+    Redaction still runs; these assertions focus on the approval lifecycle.
+    """
     runtime, approvals, audit = demo.build_runtime()
     args = {'from_account': FROM_ACCOUNT, 'to_account': TO_ACCOUNT, 'amount': 1_200.0}
     before = dict(accounts())
@@ -347,3 +365,49 @@ async def test_transfer_approval_lifecycle_without_redaction() -> None:
         ('decision', 'APPROVAL_REQUIRED'), ('decision', 'APPROVAL_REQUIRED'),
         ('decision', 'APPROVED'), ('execution', 'OK'), ('decision', 'APPROVAL_REQUIRED'),
     ]
+
+
+@async_test
+async def test_runtime_redacts_nested_account_output() -> None:
+    """Step 6: verify nested account masking and existing redaction behavior."""
+    payload = {
+        'nested': [{'account': FROM_ACCOUNT}, (TO_ACCOUNT,)],
+        'message': f'From {FROM_ACCOUNT} to {TO_ACCOUNT}; contact alice@example.com.',
+        'access_token': 'demo-token',
+        'credentials': {'password': 'demo-password', 'authorization': 'demo-auth'},
+        'amount': 100.0,
+        'status': 'accepted',
+        'txn_id': '000003',
+        'already_masked': 'ACC-A-****3456',
+        'unrelated': 'ACC-A-1234567',
+    }
+
+    async def output_handler(*args: Any) -> Mapping[str, Any]:
+        return payload
+
+    tool = demo.ToolDefinition(
+        name='get_order', description='Redaction verification',
+        parameters_model=demo.GetOrderArgs,
+        policy=demo.ToolPolicy(demo.Effect.READ, demo.Risk.LOW, 'order:read', False, 1.0, 0, True),
+        handler=output_handler,
+        canonical_target=lambda args: args.order_id,
+    )
+    runtime = demo.ToolRuntime([tool], demo.PermissionEngine((), demo.ApprovalStore()), demo.AuditSink())
+    before = dict(accounts())
+    result = await runtime.invoke(
+        demo.ToolCall('redaction', 'get_order', {'order_id': 'ord_1001'}), demo.base_context(),
+    )
+    assert result.ok
+    assert result.content == {
+        'nested': [{'account': 'ACC-A-****3456'}, ['ACC-A-****4321']],
+        'message': 'From ACC-A-****3456 to ACC-A-****4321; contact ***@***.',
+        'access_token': '***',
+        'credentials': {'password': '***', 'authorization': '***'},
+        'amount': 100.0,
+        'status': 'accepted',
+        'txn_id': '000003',
+        'already_masked': 'ACC-A-****3456',
+        'unrelated': 'ACC-A-1234567',
+    }
+    assert payload['nested'][0]['account'] == FROM_ACCOUNT
+    assert accounts() == before
