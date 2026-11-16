@@ -238,3 +238,79 @@ async def test_transfer_timeout_is_reported_as_unknown_and_leaves_balances_untou
     assert balance(TO_ACCOUNT) == 5_000.0
     assert audit.records[-1].phase == "execution"
     assert audit.records[-1].code == "TIMEOUT_UNKNOWN"
+
+
+def handler_runtime() -> tuple[demo.ToolRuntime, demo.ApprovalStore]:
+    """Temporary registration for Steps 3-4 until production registration in Step 5."""
+    approvals = demo.ApprovalStore()
+    tool = demo.ToolDefinition(
+        name=TRANSFER,
+        description="Transfer handler verification",
+        parameters_model=demo.TransferArgs,
+        policy=demo.ToolPolicy(demo.Effect.WRITE, demo.Risk.HIGH, "transfer:execute", True, 0.1, 0, False),
+        handler=demo.transfer_handler,
+        precheck=demo.transfer_precheck,
+        canonical_target=lambda args: f"{args.from_account}:{args.to_account}:{args.amount}",
+    )
+    runtime = demo.ToolRuntime([tool], demo.PermissionEngine((), approvals), demo.AuditSink())
+    return runtime, approvals
+
+
+@pytest.mark.parametrize("amount", [100.0, 60_000.0, 90_000.0])
+@async_test
+async def test_same_account_precheck(amount: float) -> None:
+    """Reject self-transfers before approval, the blocked range, or timeout."""
+    runtime, _ = handler_runtime()
+    before = dict(accounts())
+    result = await transfer(runtime, "call_same", {
+        "from_account": FROM_ACCOUNT, "to_account": FROM_ACCOUNT, "amount": amount,
+    })
+    assert result.code == "SAME_ACCOUNT"
+    assert result.action is demo.DecisionAction.DENY
+    assert accounts() == before
+
+
+@async_test
+async def test_handler_success_before_redaction() -> None:
+    runtime, approvals = handler_runtime()
+    arguments = {"from_account": FROM_ACCOUNT, "to_account": TO_ACCOUNT, "amount": 1_200.0}
+    approve(approvals, arguments)
+    before = dict(accounts())
+    result = await transfer(runtime, "call_tr_000003", arguments, approval_id=APPROVAL_ID)
+    assert result.ok and result.code == "OK"
+    assert result.content["txn_id"] == "000003"
+    assert result.content["amount"] == 1_200.0
+    assert result.content["status"] == "accepted"
+    assert "from" in result.content and "to" in result.content
+    before[("tenant_a", FROM_ACCOUNT)] -= 1_200.0
+    before[("tenant_a", TO_ACCOUNT)] += 1_200.0
+    assert accounts() == before
+
+
+@pytest.mark.parametrize("destination", ["ACC-A-999999", "ACC-B-111111"])
+@async_test
+async def test_handler_missing_destination(destination: str) -> None:
+    runtime, approvals = handler_runtime()
+    arguments = {"from_account": FROM_ACCOUNT, "to_account": destination, "amount": 100.0}
+    approve(approvals, arguments)
+    before = dict(accounts())
+    result = await transfer(runtime, "call_missing", arguments, approval_id=APPROVAL_ID)
+    assert result.code == "ACCOUNT_NOT_FOUND"
+    assert not result.ok
+    assert accounts() == before
+
+
+@pytest.mark.parametrize("destination", [TO_ACCOUNT, "ACC-A-999999"])
+@async_test
+async def test_handler_timeout_before_mutation(destination: str) -> None:
+    """Timeout precedes both destination validation and balance mutation."""
+    runtime, approvals = handler_runtime()
+    arguments = {"from_account": FROM_ACCOUNT, "to_account": destination, "amount": 90_000.0}
+    approve(approvals, arguments)
+    before = dict(accounts())
+    started = time.perf_counter()
+    result = await transfer(runtime, "call_slow", arguments, approval_id=APPROVAL_ID)
+    assert result.code == "TIMEOUT_UNKNOWN"
+    assert not result.ok
+    assert time.perf_counter() - started < SLEEP_SECONDS
+    assert accounts() == before

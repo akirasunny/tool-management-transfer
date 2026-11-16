@@ -28,15 +28,16 @@ Keep the inherited `extra="forbid"` behavior to reject injected fields.
 
 Implement the asynchronous `transfer_precheck(args, context)`. It must only check conditions, without changing balances. Check in this order:
 
-1. If `50000 < amount <= 80000`, raise `PolicyDenied` with code `EXCEED_LIMIT`. This is a teaching-only blocked range, not a real single-transfer limit. Amounts above 80,000 must pass this check so the timeout scenario can be exercised.
-2. Look up the source account balance using `(context.tenant_id, from_account)`. If the balance is less than the amount, raise `PolicyDenied` with code `INSUFFICIENT_BALANCE`.
+1. If `from_account == to_account`, raise `PolicyDenied("SAME_ACCOUNT", "Source and destination accounts must differ")`. This check precedes the amount-range and balance checks and does not require approval.
+2. If `50000 < amount <= 80000`, raise `PolicyDenied` with code `EXCEED_LIMIT`. This is a teaching-only blocked range, not a real single-transfer limit. Amounts above 80,000 must pass this check so the timeout scenario can be exercised.
+3. Look up the source account balance using `(context.tenant_id, from_account)`. If the balance is less than the amount, raise `PolicyDenied` with code `INSUFFICIENT_BALANCE`. Treat a missing source account as having zero available funds.
 
 ## 4. Implement the transfer handler
 
 Implement the asynchronous `transfer_handler(tool_call_id, args, context)`:
 
 1. If the amount is greater than 80,000, first `await asyncio.sleep(3.0)`. This must happen before debiting so the runtime timeout can interrupt execution first.
-2. If `(context.tenant_id, to_account)` is not in `ACCOUNTS`, raise `PolicyDenied("ACCOUNT_NOT_FOUND", "转入账户不存在")` (destination account does not exist).
+2. If `(context.tenant_id, to_account)` is not in `ACCOUNTS`, raise `PolicyDenied("ACCOUNT_NOT_FOUND", "Destination account does not exist")`.
 3. Subtract the amount from the source balance and add it to the destination balance.
 4. Return a dictionary containing `txn_id` (the last six characters of `tool_call_id`), `from`, `to`, `amount`, and `status="accepted"`.
 
@@ -52,7 +53,7 @@ Append a `ToolDefinition` to `build_tools()` with:
 
 ## 6. Mask account numbers
 
-Extend `_redact` to mask account numbers in strings. The TODO gives `ACC-A-123456` → `ACC-A-****3456` as its example: preserve the prefix and last four digits.
+Extend `_redact` to mask account numbers in strings. The TODO gives `ACC-A-123456` becoming `ACC-A-****3456` as its example: preserve the prefix and last four digits.
 
 ## Constraints and acceptance
 

@@ -1,8 +1,8 @@
 """Chapter 2 exercise: add a transfer tool to the governance framework.
 
 The framework already supports validation, permissions, one-time approval,
-timeout recovery, redaction, and auditing. Complete TODO(Task 1) through
-TODO(Task 6) to connect the transfer tool.
+timeout recovery, redaction, and auditing. Task markers identify all six steps:
+IMPLEMENTED(Task N) marks completed work; TODO(Task N) marks remaining work.
 
 Acceptance: python -m pytest test_tool_governance.py -v -k transfer
 
@@ -97,6 +97,7 @@ class RunShellArgs(StrictArgs):
     command: str = Field(min_length=1, max_length=200)
 
 
+# ===== IMPLEMENTED(Task 2): Define the transfer argument model =====
 class TransferArgs(StrictArgs):
     from_account: str = Field(pattern=r"^ACC-[A-Z]-[0-9]{6}$")
     to_account: str = Field(pattern=r"^ACC-[A-Z]-[0-9]{6}$")
@@ -606,6 +607,7 @@ ORDERS = {
         "customer_email": "alice@example.com",
     }
 }
+# ===== IMPLEMENTED(Task 1): Add simulated account data =====
 # Tests snapshot and restore this module-level mutable state.
 ACCOUNTS: dict[tuple[str, str], float] = {
     ("tenant_a", "ACC-A-123456"): 100_000.0,
@@ -643,9 +645,15 @@ async def refund_precheck(raw_arguments: ArgsModel, context: ExecutionContext) -
         raise PolicyDenied("BUSINESS_RULE_DENIED", "Refund amount exceeds the refundable amount")
 
 
+# ===== IMPLEMENTED(Task 3): Implement the business precheck =====
 async def transfer_precheck(raw_arguments: ArgsModel, context: ExecutionContext) -> None:
     arguments = raw_arguments
     assert isinstance(arguments, TransferArgs)
+    # Extension to the original exercise: reject transfers to the same account.
+    # Check before the amount range and balance so these return SAME_ACCOUNT;
+    # the permission engine runs this precheck before requesting approval.
+    if arguments.from_account == arguments.to_account:
+        raise PolicyDenied("SAME_ACCOUNT", "Source and destination accounts must differ")
     # This teaching-only range leaves amounts above 80,000 for the timeout scenario.
     if 50_000 < arguments.amount <= 80_000:
         raise PolicyDenied("EXCEED_LIMIT", "Transfer amount falls within the blocked teaching range")
@@ -672,21 +680,29 @@ async def create_refund_handler(
     }
 
 
-# ===== TODO(Task 4): Implement the transfer handler =====
-# In async transfer_handler(tool_call_id, args, context):
-# 1. For amount > 80000, await asyncio.sleep(3.0) before debiting so the
-#    framework timeout interrupts execution first.
-# 2. If (context.tenant_id, to_account) is absent from ACCOUNTS, raise
-#    PolicyDenied("ACCOUNT_NOT_FOUND", "destination account does not exist").
-# 3. Debit the source balance and credit the destination balance.
-# 4. Return txn_id (the last six characters of tool_call_id), from, to,
-#    amount, and status="accepted".
+# ===== IMPLEMENTED(Task 4): Implement the transfer handler =====
 async def transfer_handler(
     tool_call_id: str,
     raw_arguments: ArgsModel,
     context: ExecutionContext,
 ) -> Mapping[str, Any]:
-    raise NotImplementedError("TODO(Task 4): Implement transfer_handler")
+    arguments = raw_arguments
+    assert isinstance(arguments, TransferArgs)
+    if arguments.amount > 80_000:
+        await asyncio.sleep(3.0)
+    source = (context.tenant_id, arguments.from_account)
+    destination = (context.tenant_id, arguments.to_account)
+    if destination not in ACCOUNTS:
+        raise PolicyDenied("ACCOUNT_NOT_FOUND", "Destination account does not exist")
+    ACCOUNTS[source] -= arguments.amount
+    ACCOUNTS[destination] += arguments.amount
+    return {
+        "txn_id": tool_call_id[-6:],
+        "from": arguments.from_account,
+        "to": arguments.to_account,
+        "amount": arguments.amount,
+        "status": "accepted",
+    }
 
 
 async def simulated_shell_handler(

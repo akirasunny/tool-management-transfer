@@ -50,7 +50,14 @@ These checks validate the precheck through the governance runtime. They do not
 verify transfer execution, destination validation, or actual timeout behavior;
 those depend on later implementation steps.
 
-## Step 4: Transfer handler (planned)
+## Same-account rule (passed)
+
+Three additional runtime cases submit identical source and destination accounts
+with amounts of 100.0, 60,000.0, and 90,000.0, without approval. All return
+`SAME_ACCOUNT` with action `deny` and leave every balance unchanged. This verifies
+that the new precheck takes priority over approval and the teaching amount range.
+
+## Step 4: Transfer handler (passed)
 
 Use a temporary tool registration with the real precheck and handler, a write
 policy requiring approval, a timeout shorter than three seconds, no retries,
@@ -63,10 +70,26 @@ independent cases.
 | 4.1 | Transfer 1,200.0 from `ACC-A-123456` to `ACC-A-654321` as `tenant_a`, using call ID `call_tr_000003`. | `OK`, action `allow`; balances become 98,800.0 and 6,200.0. Result contains `txn_id="000003"`, `amount=1200.0`, `status="accepted"`, and source/destination fields. |
 | 4.2 | Transfer 100.0 to an absent destination, `ACC-A-999999`. | `ACCOUNT_NOT_FOUND`; all balances remain unchanged. |
 | 4.3 | As `tenant_a`, transfer 100.0 to `ACC-B-111111`, which exists only for `tenant_b`. | `ACCOUNT_NOT_FOUND`; neither tenant's balances change. |
-| 4.4 | Transfer 90,000.0 between the valid tenant_a accounts. | `TIMEOUT_UNKNOWN` before the three-second sleep completes; both balances remain unchanged. The execution audit records the timeout. |
+| 4.4 | Transfer 90,000.0 between the valid tenant_a accounts. | `TIMEOUT_UNKNOWN` before the three-second sleep completes; all balances remain unchanged. |
+| 4.5 | Transfer 90,000.0 to absent destination `ACC-A-999999`. | `TIMEOUT_UNKNOWN`, because the sleep precedes destination validation; all balances remain unchanged. |
 
 Account output masking is verified in Step 6. Step 4 verification must not
 require masking before it is implemented.
+
+### Results
+
+All five handler cases and all three same-account cases passed. These are now
+repeatable tests in `test_tool_governance.py`, using temporary registration with
+a 0.1-second timeout to verify cancellation of the three-second handler sleep.
+Both Python files also passed syntax compilation.
+
+```bash
+.venv/bin/python -m pytest test_tool_governance.py -v -k 'same_account_precheck or handler_'
+```
+
+The original five acceptance tests were deselected for this check: permanent
+registration and output redaction remain unfinished. Execution audit assertions
+remain covered by those acceptance tests once the remaining steps are complete.
 
 ## Step 5: Tool registration (planned)
 
