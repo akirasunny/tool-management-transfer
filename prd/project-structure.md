@@ -2,7 +2,8 @@
 
 The completed exercise is organized into a Python package. The root
 `tool_governance_demo.py` remains the CLI entry point and compatibility import
-module. `test_tool_governance.py` remains in place and unchanged by the refactor.
+module. `test_tool_governance.py` remains in place with the original five
+acceptance tests. Supplementary tests were subsequently extracted as described below.
 
 ## Module responsibilities
 
@@ -57,11 +58,11 @@ python -m pytest test_tool_governance.py -v -k transfer
 Optional full regression suite and offline demonstration:
 
 ```bash
-python -m pytest test_tool_governance.py -v
+python -m pytest -v
 python tool_governance_demo.py
 ```
 
-Refactor verification results:
+Initial implementation-package refactor verification results (before the test split):
 
 - Required acceptance: seven passed, nine deselected.
 - Supplementary full suite: all 16 passed, with the test file byte-for-byte unchanged.
@@ -74,3 +75,23 @@ Refactor verification results:
 
 The optional live DeepSeek request was not run. Its agent-loop implementation
 was moved unchanged, and its `openai` dependency remains lazily imported.
+
+## Test organization
+
+| File | Responsibility | Collected cases |
+| --- | --- | ---: |
+| `test_tool_governance.py` | Original five required acceptance tests | 5 |
+| `conftest.py` | Autouse account-isolation fixture for both test locations | 0 |
+| `tests/helpers.py` | Constants, async wrapper, context, approval, and runtime invocation helpers | 0 |
+| `tests/test_transfer_edges.py` | Same-account rejection and transfer handler edge cases | 8 |
+| `tests/test_registration.py` | Discovery, registration, approval lifecycle, and auditing | 2 |
+| `tests/test_redaction.py` | Nested-output redaction regressions | 1 |
+
+The root fixture applies to both the acceptance file and supplementary tests.
+Tool execution still goes through `ToolRuntime.invoke()`. The split preserved
+every test/helper function body, decorator, and assertion exactly once, including
+step comments. No production code changed during the test split.
+
+After the split, the required acceptance command reports **5 passed**; the full
+`python -m pytest -v` command reports **16 passed**. Running just the root test
+file no longer runs supplementary coverage.

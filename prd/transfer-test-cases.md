@@ -4,6 +4,11 @@ This document tracks verification for the transfer feature. All six implementati
 steps are complete, and the final suite passes all 16 tests. Earlier results below
 describe verification at each step; any coverage limits are stated explicitly.
 
+Current test layout: the original five acceptance tests remain in
+`test_tool_governance.py`; supplementary cases live in `tests/`. Required
+acceptance uses `python -m pytest test_tool_governance.py -v -k transfer` (five
+cases). Optional full regression coverage uses `python -m pytest -v` (16 cases).
+
 ## Step 3: Business precheck (passed)
 
 These 10 checks verify `transfer_precheck()` through `ToolRuntime.invoke()`.
@@ -80,12 +85,13 @@ require masking before it is implemented.
 ### Results
 
 All five handler cases and all three same-account cases passed. These are now
-repeatable tests in `test_tool_governance.py`, using temporary registration with
+repeatable tests, originally in `test_tool_governance.py` and now in
+`tests/test_transfer_edges.py`. At Step 4 they used temporary registration with
 a 0.1-second timeout to verify cancellation of the three-second handler sleep.
 Both Python files also passed syntax compilation.
 
 ```bash
-.venv/bin/python -m pytest test_tool_governance.py -v -k 'same_account_precheck or handler_'
+.venv/bin/python -m pytest tests/test_transfer_edges.py -v
 ```
 
 The original five acceptance tests were deselected for this check: permanent
@@ -189,10 +195,11 @@ Approval argument binding means modified arguments cannot use the approval;
 the original arguments can still use it until it is successfully consumed.
 No business rules changed in this review.
 
-The required acceptance command retains `-k transfer`. This selects seven cases
-and deselects nine whose names do not contain `transfer`. The additional tests
+Before the test split, the required acceptance command retained `-k transfer`
+and selected seven cases while deselecting nine. The additional tests
 are supplementary regression coverage, not an extension of the required
-acceptance criteria. To run that optional full suite, omit `-k transfer`.
+acceptance criteria. After the split, run the optional full suite with
+`python -m pytest -v`; the root file contains only the five acceptance tests.
 The new invalid-destination scenario is inside an existing test, so the total
 collected case count remains 16.
 
@@ -210,5 +217,13 @@ compilation, and `git diff --check` reported no whitespace errors.
 - `TransferArgs` still inherits `StrictArgs`, including `extra="forbid"` and
   `strict=True`; the injected-argument acceptance case passes.
 
-After restoring the required `-k transfer` filter, acceptance reports seven
-passed and nine deselected. Both Python files pass syntax compilation.
+After restoring the required `-k transfer` filter, acceptance reported seven
+passed and nine deselected before the split. Both Python files passed syntax compilation.
+
+### Test split validation
+
+The small test split preserved every test/helper body, decorator, and assertion
+exactly once. Shared helpers moved to `tests/helpers.py`; account isolation moved
+to root `conftest.py` so it applies to both locations. The required acceptance
+command now passes all five original tests; the full suite passes all 16 cases.
+Python syntax and whitespace checks also passed.
