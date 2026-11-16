@@ -1,0 +1,10 @@
+# Operating system
+.DS_Store
+
+# Python environments and generated files
+__pycache__/
+
+# Local secrets and configuration
+.env
+.env.*
+!.env.example
