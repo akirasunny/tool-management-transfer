@@ -1,0 +1,109 @@
+# Transfer Test Cases
+
+This document tracks verification for the transfer feature. Update each step's
+results as implementation progresses. Planned cases below have not yet been run.
+
+## Step 3: Business precheck (passed)
+
+These 10 checks verify `transfer_precheck()` through `ToolRuntime.invoke()`.
+All checks passed after Step 3 was implemented.
+
+### Setup
+
+- Use the initial `ACCOUNTS` balances from Step 1.
+- Temporarily register a transfer tool using `TransferArgs`, `transfer_precheck`,
+  and a write policy requiring approval and `transfer:execute` permission.
+- Give each execution context that permission and whitelist `transfer`.
+- Use default permission mode and no approval. A successful precheck therefore
+  returns `APPROVAL_REQUIRED` with action `confirm`, without executing a transfer.
+- Use `ACC-A-654321` as the destination in all cases. Destination validation is
+  part of Step 4 and is not reached by these checks.
+- Supply a placeholder handler that raises if called; no case should reach it.
+- Snapshot `ACCOUNTS` before the checks and assert it remains identical after
+  every invocation.
+
+The temporary registration exists only in the verification setup. Permanent
+registration in `build_tools()` remains Step 5.
+
+### Cases
+
+| # | Tenant | Source account | Amount | Expected code | Action | What it verifies |
+| --- | --- | --- | ---: | --- | --- | --- |
+| 1 | `tenant_a` | `ACC-A-123456` | 50,000.00 | `APPROVAL_REQUIRED` | `confirm` | The lower boundary is allowed. |
+| 2 | `tenant_a` | `ACC-A-123456` | 50,000.01 | `EXCEED_LIMIT` | `deny` | Amounts just above the lower boundary are blocked. |
+| 3 | `tenant_a` | `ACC-A-123456` | 80,000.00 | `EXCEED_LIMIT` | `deny` | The upper boundary is included in the blocked range. |
+| 4 | `tenant_a` | `ACC-A-123456` | 80,000.01 | `APPROVAL_REQUIRED` | `confirm` | Amounts above the blocked range can proceed toward the timeout scenario. |
+| 5 | `tenant_a` | `ACC-A-123456` | 100,000.00 | `APPROVAL_REQUIRED` | `confirm` | The schema maximum and full source balance pass the precheck. |
+| 6 | `tenant_a` | `ACC-A-888888` | 20,000.00 | `APPROVAL_REQUIRED` | `confirm` | An amount equal to the available balance is allowed. |
+| 7 | `tenant_a` | `ACC-A-888888` | 20,000.01 | `INSUFFICIENT_BALANCE` | `deny` | An amount just above the available balance is rejected. |
+| 8 | `tenant_a` | `ACC-A-888888` | 60,000.00 | `EXCEED_LIMIT` | `deny` | The blocked-range check takes priority over insufficient funds. |
+| 9 | `tenant_a` | `ACC-A-999999` | 1.00 | `INSUFFICIENT_BALANCE` | `deny` | A missing source account is treated as having zero available funds. |
+| 10 | `tenant_b` | `ACC-A-123456` | 1.00 | `INSUFFICIENT_BALANCE` | `deny` | Another tenant's account balance cannot be used. |
+
+### Results and scope
+
+Each check asserted the expected result code, decision action, and unchanged
+account dictionary. All 10 passed. Both Python files also passed syntax
+compilation.
+
+These checks validate the precheck through the governance runtime. They do not
+verify transfer execution, destination validation, or actual timeout behavior;
+those depend on later implementation steps.
+
+## Step 4: Transfer handler (planned)
+
+Use a temporary tool registration with the real precheck and handler, a write
+policy requiring approval, a timeout shorter than three seconds, no retries,
+and non-idempotent behavior. Invoke every case through `ToolRuntime.invoke()`
+with an approval bound to its exact arguments. Restore account data between
+independent cases.
+
+| ID | Case | Expected result |
+| --- | --- | --- |
+| 4.1 | Transfer 1,200.0 from `ACC-A-123456` to `ACC-A-654321` as `tenant_a`, using call ID `call_tr_000003`. | `OK`, action `allow`; balances become 98,800.0 and 6,200.0. Result contains `txn_id="000003"`, `amount=1200.0`, `status="accepted"`, and source/destination fields. |
+| 4.2 | Transfer 100.0 to an absent destination, `ACC-A-999999`. | `ACCOUNT_NOT_FOUND`; all balances remain unchanged. |
+| 4.3 | As `tenant_a`, transfer 100.0 to `ACC-B-111111`, which exists only for `tenant_b`. | `ACCOUNT_NOT_FOUND`; neither tenant's balances change. |
+| 4.4 | Transfer 90,000.0 between the valid tenant_a accounts. | `TIMEOUT_UNKNOWN` before the three-second sleep completes; both balances remain unchanged. The execution audit records the timeout. |
+
+Account output masking is verified in Step 6. Step 4 verification must not
+require masking before it is implemented.
+
+## Step 5: Tool registration (planned)
+
+Switch from temporary registration to `build_runtime()` and the transfer-enabled
+execution context used by the existing test file. Do not change the permission
+engine's decision order.
+
+| ID | Case | Expected result |
+| --- | --- | --- |
+| 5.1 | Discover tools with transfer allowed, then with transfer excluded. | Transfer appears only in the allowed discovery result, with its argument schema. |
+| 5.2 | Inspect the registered tool definition. | Uses `TransferArgs`, the real handler and precheck, write effect, required approval, `transfer:execute`, non-idempotent behavior, zero retries, and a positive timeout below three seconds. |
+| 5.3 | Change the source, destination, or amount independently. | The canonical target distinguishes each argument combination. Approval binding is separately verified below. |
+| 5.4 | Submit extra fields, malformed account IDs, zero amount, or an amount above 100,000. | `INVALID_ARGUMENT`; balances unchanged. |
+| 5.5 | Invoke without the permission, outside the whitelist, or in plan mode, even with approval. | `PERMISSION_DENIED`, `TOOL_NOT_ALLOWED`, or `PLAN_MODE_DENIED`, respectively; balances unchanged. |
+| 5.6 | Invoke valid arguments without approval. | `APPROVAL_REQUIRED`, action `confirm`; balances unchanged. |
+| 5.7 | Approve 1,200.0, then invoke with 9,000.0 using that approval. | `APPROVAL_REQUIRED`; balances unchanged. The original arguments can still use the approval. |
+| 5.8 | Invoke the originally approved arguments, then replay the consumed approval. | First call succeeds once; replay requires approval and causes no additional balance change. |
+| 5.9 | Repeat Step 3 and Step 4 cases using permanent registration. | The same precheck, execution, and timeout outcomes occur through `build_runtime()`. |
+
+## Step 6: Account redaction and final acceptance (planned)
+
+Inspect results returned by the runtime, after its redaction stage. Use temporary
+handlers for nested-output coverage where necessary, still invoking them through
+`ToolRuntime.invoke()`.
+
+| ID | Case | Expected result |
+| --- | --- | --- |
+| 6.1 | Execute the approved 1,200.0 transfer. | Result source is `ACC-A-****3456` and destination is `ACC-A-****4321`; raw account identifiers are absent from the result content. |
+| 6.2 | Return account identifiers inside nested dictionaries, lists, and surrounding text. | Each account identifier is masked while its prefix and last four digits remain. |
+| 6.3 | Return email and sensitive-key data alongside account identifiers. | Existing email and sensitive-key masking still works. |
+| 6.4 | Inspect balances and other result fields after masking. | Stored account keys remain intact; amounts, transaction ID, and status retain their values. |
+| 6.5 | Run the existing five acceptance tests. | All pass, including approval binding, audit ordering, masking, and timeout behavior. |
+
+Final acceptance command:
+
+```bash
+.venv/bin/python -m pytest test_tool_governance.py -v
+```
+
+Also compile both Python files to validate syntax after implementation changes.

@@ -643,15 +643,15 @@ async def refund_precheck(raw_arguments: ArgsModel, context: ExecutionContext) -
         raise PolicyDenied("BUSINESS_RULE_DENIED", "Refund amount exceeds the refundable amount")
 
 
-# ===== TODO(Task 3): Implement the business precheck =====
-# In async transfer_precheck(args, context), check without changing balances:
-# 1. Raise PolicyDenied("EXCEED_LIMIT", ...) for 50000 < amount <= 80000.
-#    This teaching-only range must not block amounts above 80000, which are
-#    reserved for the timeout branch in Task 4.
-# 2. Look up (context.tenant_id, from_account) in ACCOUNTS; if the balance
-#    is less than amount, raise PolicyDenied("INSUFFICIENT_BALANCE", ...).
 async def transfer_precheck(raw_arguments: ArgsModel, context: ExecutionContext) -> None:
-    raise NotImplementedError("TODO(Task 3): Implement transfer_precheck")
+    arguments = raw_arguments
+    assert isinstance(arguments, TransferArgs)
+    # This teaching-only range leaves amounts above 80,000 for the timeout scenario.
+    if 50_000 < arguments.amount <= 80_000:
+        raise PolicyDenied("EXCEED_LIMIT", "Transfer amount falls within the blocked teaching range")
+    balance = ACCOUNTS.get((context.tenant_id, arguments.from_account), 0.0)
+    if balance < arguments.amount:
+        raise PolicyDenied("INSUFFICIENT_BALANCE", "Insufficient source account balance")
 
 
 async def create_refund_handler(
