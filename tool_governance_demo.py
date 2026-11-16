@@ -608,12 +608,13 @@ ORDERS = {
         "customer_email": "alice@example.com",
     }
 }
-# ===== TODO(Task 1): Add simulated account data =====
-# Create a mutable ACCOUNTS dict keyed by (tenant_id, account_id), with float balances.
-# Initial values: tenant_a / ACC-A-123456: 100_000.0; ACC-A-654321: 5_000.0;
-# ACC-A-888888: 20_000.0; tenant_b / ACC-B-111111: 50_000.0.
 # Tests snapshot and restore this module-level mutable state.
-ACCOUNTS: dict[tuple[str, str], float] = {}
+ACCOUNTS: dict[tuple[str, str], float] = {
+    ("tenant_a", "ACC-A-123456"): 100_000.0,
+    ("tenant_a", "ACC-A-654321"): 5_000.0,
+    ("tenant_a", "ACC-A-888888"): 20_000.0,
+    ("tenant_b", "ACC-B-111111"): 50_000.0,
+}
 SIDE_EFFECTS = {"refund_executions": 0, "shell_executions": 0}
 
 

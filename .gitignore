@@ -3,6 +3,8 @@
 
 # Python environments and generated files
 __pycache__/
+.venv/
+.pytest_cache/
 
 # Local secrets and configuration
 .env
