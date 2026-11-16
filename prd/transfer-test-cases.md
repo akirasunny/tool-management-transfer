@@ -164,3 +164,35 @@ updated balances.
 Both Python files passed syntax compilation. The offline demo also completed
 with its original six results, one refund execution, zero shell executions, and
 eight audit records. All six task markers now read `IMPLEMENTED(Task N)`.
+
+## Acceptance-criteria review
+
+Compared the suite with the five required acceptance categories supplied in the
+course screenshot: argument validation, business prechecks, permissions/mode,
+approval and successful transfer, and timeout handling. All categories were
+already represented; the following assertions were strengthened:
+
+- Step 2: added a malformed destination account case alongside the malformed
+  source case. Every invalid-input invocation now checks `ok=False`, action
+  `deny`, `INVALID_ARGUMENT`, and an unchanged snapshot of all account balances.
+- Step 3: each blocked-range or insufficient-funds rejection now independently
+  checks that all balances remain unchanged, rather than only checking at the
+  end of the combined test. Both also assert `ok=False`.
+- Step 5: each permission, whitelist, and plan-mode rejection now consistently
+  checks `ok=False`, action `deny`, its specific error code, and all balances.
+- Steps 4-6: the original approval acceptance test now checks all balances after
+  the pending and tampered calls, and checks `ok=False`, `APPROVAL_REQUIRED`, and
+  unchanged post-transfer balances when replaying a consumed approval. It no
+  longer relies on the supplementary lifecycle test for replay balance coverage.
+
+Approval argument binding means modified arguments cannot use the approval;
+the original arguments can still use it until it is successfully consumed.
+No business rules changed in this review.
+
+The acceptance command in the feature requirements and demo docstring now runs
+the complete file without `-k transfer`. That name filter deselects nine cases
+whose names do not contain `transfer`. The new invalid-destination scenario is
+inside an existing test, so the collected case count remains 16.
+
+Post-review validation: all 16 tests passed; both Python files passed syntax
+compilation, and `git diff --check` reported no whitespace errors.

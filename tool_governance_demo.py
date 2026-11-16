@@ -4,7 +4,7 @@ The framework already supports validation, permissions, one-time approval,
 timeout recovery, redaction, and auditing. Task markers identify all six steps:
 IMPLEMENTED(Task N) marks completed work; TODO(Task N) marks remaining work.
 
-Acceptance: python -m pytest test_tool_governance.py -v -k transfer
+Acceptance: python -m pytest test_tool_governance.py -v
 
 Do not change PermissionEngine.decide, bypass ToolRuntime.invoke in tests,
 or remove the extra="forbid" behavior inherited by TransferArgs.
