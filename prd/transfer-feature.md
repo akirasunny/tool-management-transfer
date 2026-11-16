@@ -2,6 +2,10 @@
 
 Implement the missing transfer tool in `tool_governance_demo.py` so that it runs through the existing tool governance pipeline.
 
+All six steps are now implemented. Following the refactor, the root script
+preserves the original entry point and imports; implementation locations are
+listed in [Project Structure](project-structure.md).
+
 ## 1. Add simulated account data
 
 Create a module-level, mutable `ACCOUNTS` dictionary after `ORDERS`. Keys are `(tenant_id, account_id)` tuples and values are balances as floats. Initialize it with:
