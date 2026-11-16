@@ -747,13 +747,18 @@ def build_tools() -> list[ToolDefinition]:
             handler=simulated_shell_handler,
             canonical_target=lambda args: str(getattr(args, "command")),
         ),
-        # ===== TODO(Task 5): Register the transfer tool =====
-        # Append a ToolDefinition with name="transfer", an appropriate description,
-        # parameters_model=TransferArgs, handler=transfer_handler, and
-        # precheck=transfer_precheck. canonical_target must distinguish argument
-        # combinations. Use a write policy requiring approval, permission
-        # "transfer:execute", non-idempotent behavior, and max_retries=0.
-        # timeout_seconds must be less than the 3-second delay in Task 4.
+        # ===== IMPLEMENTED(Task 5): Register the transfer tool =====
+        ToolDefinition(
+            name="transfer",
+            description="Transfer funds between accounts belonging to the current tenant",
+            parameters_model=TransferArgs,
+            policy=ToolPolicy(Effect.WRITE, Risk.HIGH, "transfer:execute", True, 2.0, 0, False),
+            handler=transfer_handler,
+            precheck=transfer_precheck,
+            canonical_target=lambda args: (
+                f"{getattr(args, 'from_account')}:{getattr(args, 'to_account')}:{getattr(args, 'amount')}"
+            ),
+        ),
     ]
 
 

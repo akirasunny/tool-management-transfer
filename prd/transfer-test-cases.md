@@ -91,7 +91,7 @@ The original five acceptance tests were deselected for this check: permanent
 registration and output redaction remain unfinished. Execution audit assertions
 remain covered by those acceptance tests once the remaining steps are complete.
 
-## Step 5: Tool registration (planned)
+## Step 5: Tool registration (implemented)
 
 Switch from temporary registration to `build_runtime()` and the transfer-enabled
 execution context used by the existing test file. Do not change the permission
@@ -108,6 +108,25 @@ engine's decision order.
 | 5.7 | Approve 1,200.0, then invoke with 9,000.0 using that approval. | `APPROVAL_REQUIRED`; balances unchanged. The original arguments can still use the approval. |
 | 5.8 | Invoke the originally approved arguments, then replay the consumed approval. | First call succeeds once; replay requires approval and causes no additional balance change. |
 | 5.9 | Repeat Step 3 and Step 4 cases using permanent registration. | The same precheck, execution, and timeout outcomes occur through `build_runtime()`. |
+
+### Results
+
+The full suite now reports **14 passed, 1 failed**. The remaining failure is the
+account-masking assertion in the original combined approval/redaction test,
+which depends on Step 6. No assertion was relaxed or marked as an expected failure.
+
+The handler tests now use `build_runtime()` and the permanent two-second timeout
+instead of temporary registration. All eight Step 4/same-account cases passed
+again, along with the existing validation, business-rule, permission, and timeout
+tests. New tests passed for discovery, registration policy, canonical targets,
+approval argument binding, one-time consumption, and audit ordering. The latter
+approval lifecycle test independently verifies assertions that the original
+combined test cannot yet reach because of its masking failure.
+
+Both Python files passed syntax compilation. The original 10-case Step 3 boundary
+matrix has not been rerun in full with permanent registration; its existing
+acceptance-test subset passed. Earlier temporary-registration results above are
+retained as historical verification records.
 
 ## Step 6: Account redaction and final acceptance (planned)
 

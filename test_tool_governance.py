@@ -241,18 +241,8 @@ async def test_transfer_timeout_is_reported_as_unknown_and_leaves_balances_untou
 
 
 def handler_runtime() -> tuple[demo.ToolRuntime, demo.ApprovalStore]:
-    """Temporary registration for Steps 3-4 until production registration in Step 5."""
-    approvals = demo.ApprovalStore()
-    tool = demo.ToolDefinition(
-        name=TRANSFER,
-        description="Transfer handler verification",
-        parameters_model=demo.TransferArgs,
-        policy=demo.ToolPolicy(demo.Effect.WRITE, demo.Risk.HIGH, "transfer:execute", True, 0.1, 0, False),
-        handler=demo.transfer_handler,
-        precheck=demo.transfer_precheck,
-        canonical_target=lambda args: f"{args.from_account}:{args.to_account}:{args.amount}",
-    )
-    runtime = demo.ToolRuntime([tool], demo.PermissionEngine((), approvals), demo.AuditSink())
+    """Use the permanent tool registration for handler verification."""
+    runtime, approvals, _ = demo.build_runtime()
     return runtime, approvals
 
 
@@ -314,3 +304,46 @@ async def test_handler_timeout_before_mutation(destination: str) -> None:
     assert not result.ok
     assert time.perf_counter() - started < SLEEP_SECONDS
     assert accounts() == before
+
+
+def test_transfer_discovery_and_registration() -> None:
+    runtime, _, _ = demo.build_runtime()
+    visible = {tool['function']['name']: tool for tool in runtime.model_tools(transfer_context())}
+    assert visible[TRANSFER]['function']['parameters'] == demo.TransferArgs.model_json_schema()
+    assert TRANSFER not in {tool['function']['name'] for tool in runtime.model_tools(demo.base_context())}
+    tool = next(tool for tool in demo.build_tools() if tool.name == TRANSFER)
+    assert tool.handler is demo.transfer_handler
+    assert tool.precheck is demo.transfer_precheck
+    assert tool.policy.effect is demo.Effect.WRITE
+    assert tool.policy.risk is demo.Risk.HIGH
+    assert tool.policy.permission == 'transfer:execute'
+    assert tool.policy.requires_approval
+    assert not tool.policy.idempotent and tool.policy.max_retries == 0
+    assert 0 < tool.policy.timeout_seconds < SLEEP_SECONDS
+    args = {'from_account': FROM_ACCOUNT, 'to_account': TO_ACCOUNT, 'amount': 100.0}
+    variations = [args, {**args, 'from_account': SMALL_ACCOUNT},
+                  {**args, 'to_account': SMALL_ACCOUNT}, {**args, 'amount': 200.0}]
+    assert len({tool.canonical_target(demo.TransferArgs(**item)) for item in variations}) == 4
+
+
+@async_test
+async def test_transfer_approval_lifecycle_without_redaction() -> None:
+    runtime, approvals, audit = demo.build_runtime()
+    args = {'from_account': FROM_ACCOUNT, 'to_account': TO_ACCOUNT, 'amount': 1_200.0}
+    before = dict(accounts())
+    pending = await transfer(runtime, 'pending', args)
+    assert pending.code == 'APPROVAL_REQUIRED'
+    approve(approvals, args)
+    tampered = await transfer(runtime, 'tampered', {**args, 'amount': 9_000.0}, approval_id=APPROVAL_ID)
+    assert tampered.code == 'APPROVAL_REQUIRED'
+    assert accounts() == before
+    executed = await transfer(runtime, 'approved', args, approval_id=APPROVAL_ID)
+    assert executed.ok
+    after = dict(accounts())
+    replay = await transfer(runtime, 'replay', args, approval_id=APPROVAL_ID)
+    assert replay.action is demo.DecisionAction.CONFIRM
+    assert accounts() == after
+    assert [(r.phase, r.code) for r in audit.records] == [
+        ('decision', 'APPROVAL_REQUIRED'), ('decision', 'APPROVAL_REQUIRED'),
+        ('decision', 'APPROVED'), ('execution', 'OK'), ('decision', 'APPROVAL_REQUIRED'),
+    ]
