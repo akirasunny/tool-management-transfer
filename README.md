@@ -76,7 +76,17 @@ Run the offline demo:
 python tool_governance_demo.py
 ```
 
-It prints six scripted order, refund, and shell results, followed by side-effect counts and an audit-record count. It does **not** run a transfer. A typical last line reports one simulated refund execution, zero shell executions, and eight audit records.
+The demo prints one JSON object per line. After six order, refund, and shell results, the first transfer call returns `confirm` with `APPROVAL_REQUIRED`. The `Simulated approval` event marks a one-time approval created in memory. The second call uses the same arguments and returns `OK` for a transfer of 1,200 from `ACC-A-****3456` to `ACC-A-****4321`.
+
+Follow `trace_id` **`trace_transfer`** across both results. Match each result's `tool_call_id` to the three audit rows that follow. Only the approved call has an execution event.
+
+| Tool call ID | Phase | Decision | Code |
+| --- | --- | --- | --- |
+| `call_transfer_000007` | decision | confirm | `APPROVAL_REQUIRED` |
+| `call_transfer_000008` | decision | allow | `APPROVED` |
+| `call_transfer_000008` | execution | executed | `OK` |
+
+The final summary reports one simulated refund execution, zero shell executions, and 11 audit records across all scenarios, including the three transfer records shown above.
 
 Run the five required transfer acceptance tests:
 
@@ -84,7 +94,7 @@ Run the five required transfer acceptance tests:
 python -m pytest test_tool_governance.py -v -k transfer
 ```
 
-Run all 16 acceptance and supplementary cases:
+Run all 17 acceptance and supplementary cases:
 
 ```bash
 python -m pytest -v
@@ -113,5 +123,6 @@ For an optional live DeepSeek agent loop, install `openai`, set `DEEPSEEK_API_KE
 | `tests/test_transfer_edges.py` | 8 | Same-account rejection, successful balance updates, absent/cross-tenant destinations, and timeout ordering |
 | `tests/test_registration.py` | 2 | Discovery, schema and policy wiring, canonical targets, approval binding and replay, audit order |
 | `tests/test_redaction.py` | 1 | Nested account masking and existing email and sensitive-field masking |
+| `tests/test_offline_demo.py` | 1 | Scripted results, simulated approval, masked transfer, audit correlation, balance changes, and summary |
 
 Test executions use `ToolRuntime.invoke()`. The root fixture snapshots and restores the shared accounts after every case. Detailed scenarios and expected outcomes are in [transfer test cases](prd/transfer-test-cases.md).
