@@ -6,8 +6,19 @@ import json
 from dataclasses import replace
 
 from .bootstrap import base_context, build_runtime
-from .domain import PermissionMode, ToolCall
+from .domain import DecisionAction, PermissionMode, ToolCall, ToolResult
 from .tools.state import SIDE_EFFECTS, reset_side_effects
+
+
+def _print_result(result: ToolResult) -> None:
+    print(json.dumps({
+        "tool_call_id": result.tool_call_id,
+        "tool_name": result.tool_name,
+        "ok": result.ok,
+        "action": result.action,
+        "code": result.code,
+        "content": result.content,
+    }, ensure_ascii=False, default=str))
 
 
 async def run_offline_demo() -> None:
@@ -49,12 +60,29 @@ async def run_offline_demo() -> None:
     )
 
     for result in results:
-        print(json.dumps(result.__dict__ if hasattr(result, "__dict__") else {
-            "tool_call_id": result.tool_call_id,
-            "tool_name": result.tool_name,
-            "ok": result.ok,
-            "action": result.action,
-            "code": result.code,
-            "content": result.content,
-        }, ensure_ascii=False, default=str))
+        _print_result(result)
+
+    transfer_context = base_context(
+        trace_id="trace_transfer",
+        permissions=frozenset({"transfer:execute"}),
+        allowed_tools=frozenset({"transfer"}),
+    )
+    transfer_arguments = {
+        "from_account": "ACC-A-123456",
+        "to_account": "ACC-A-654321",
+        "amount": 1_200.0,
+    }
+    pending = await runtime.invoke(
+        ToolCall("call_transfer_000007", "transfer", transfer_arguments), transfer_context
+    )
+    _print_result(pending)
+    if pending.action is DecisionAction.CONFIRM and pending.code == "APPROVAL_REQUIRED":
+        print(json.dumps({"event": "Simulated approval", "tool_name": "transfer"}))
+        approvals.approve("approval_transfer", transfer_context, "transfer", transfer_arguments)
+        executed = await runtime.invoke(
+            ToolCall("call_transfer_000008", "transfer", transfer_arguments),
+            replace(transfer_context, approval_id="approval_transfer"),
+        )
+        _print_result(executed)
+
     print(json.dumps({"side_effects": SIDE_EFFECTS, "audit_records": len(audit.records)}, ensure_ascii=False))
